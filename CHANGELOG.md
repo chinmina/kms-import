@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.2.3](https://github.com/chinmina/kms-import/compare/v1.2.2...v1.2.3) (2026-12-12)
+
+
+### Bug Fixes
+
+* **deps:** update dependency go to v1.27.5 ([#81](https://github.com/chinmina/kms-import/issues/81)) ([fc222ed](https://github.com/chinmina/kms-import/commit/fc222ed3e1916b85931a4518ddadfea290af7b32))
+* **deps:** update dependency goreleaser to v2.20.5 ([#79](https://github.com/chinmina/kms-import/issues/79)) ([1a1d8e3](https://github.com/chinmina/kms-import/commit/1a1d8e35ab438895787a593ed20bdfdc5695e656))
+* **deps:** update github actions ([#80](https://github.com/chinmina/kms-import/issues/80)) ([28feea4](https://github.com/chinmina/kms-import/commit/28feea4e5e33120b068f78d9591ffbf355d9c516))
+* **deps:** update go dependencies ([#78](https://github.com/chinmina/kms-import/issues/78)) ([1059e10](https://github.com/chinmina/kms-import/commit/1059e1034026cb8c9a9205eb07594cf245079d20))
+* **deps:** update go dependencies ([#83](https://github.com/chinmina/kms-import/issues/83)) ([8133fc2](https://github.com/chinmina/kms-import/commit/8133fc2883f235f95d0b27c1d5811ccd5ef50039))
+
 ## [1.2.2](https://github.com/chinmina/kms-import/compare/v1.2.1...v1.2.2) (2026-11-12)
 
 
