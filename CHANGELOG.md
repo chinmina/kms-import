@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.2.4](https://github.com/chinmina/kms-import/compare/v1.2.3...v1.2.4) (2026-12-16)
+
+
+### Bug Fixes
+
+* **deps:** update dependency golangci-lint to v2.16.0 ([#87](https://github.com/chinmina/kms-import/issues/87)) ([8d092c4](https://github.com/chinmina/kms-import/commit/8d092c42f24b4d6fb58f56161e9c057f1ced6040))
+* **deps:** update dependency goreleaser to v2.20.6 ([#88](https://github.com/chinmina/kms-import/issues/88)) ([da72963](https://github.com/chinmina/kms-import/commit/da72963b46bd037734032eb0a85c3b6f19a674e9))
+* **deps:** update go dependencies ([#86](https://github.com/chinmina/kms-import/issues/86)) ([2ae4b35](https://github.com/chinmina/kms-import/commit/2ae4b3549abe63b41f8be87f5e5f53f96524b1d3))
+* **deps:** update go dependencies ([#89](https://github.com/chinmina/kms-import/issues/89)) ([9be7ab6](https://github.com/chinmina/kms-import/commit/9be7ab6fad3e970d7025b469ba6f0f350984ede3))
+* **deps:** update jdx/mise-action action to v5.6.0 ([#84](https://github.com/chinmina/kms-import/issues/84)) ([72749ca](https://github.com/chinmina/kms-import/commit/72749ca590acd4ceb7de562042f317a38e29923a))
+
 ## [1.2.3](https://github.com/chinmina/kms-import/compare/v1.2.2...v1.2.3) (2026-12-12)
 
 
