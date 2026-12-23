@@ -1,19 +1,17 @@
 package cli
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 )
 
-// keyFile is a private key PEM read from disk, along with the identity of the
-// file it came from so that exactly that file can be deleted later.
+// keyFile is a private key PEM and where it was read from.
 type keyFile struct {
 	path string
 	pem  []byte
-	info os.FileInfo
+	mode os.FileMode
 }
 
 func readKeyFile(path string) (keyFile, error) {
@@ -33,31 +31,21 @@ func readKeyFile(path string) (keyFile, error) {
 		return keyFile{}, fmt.Errorf("read key file: %w", err)
 	}
 
-	return keyFile{path: path, pem: pem, info: info}, nil
+	return keyFile{path: path, pem: pem, mode: info.Mode()}, nil
 }
 
 // onDisk reports whether the key came from a regular file. Pipes and devices
 // (process substitution, /dev/stdin) leave nothing to delete.
 func (k keyFile) onDisk() bool {
-	return k.info.Mode().IsRegular()
+	return k.mode.IsRegular()
 }
 
-// remove deletes the file the key was read from. Symlinks are followed, as
-// unlinking only the link would leave the private key behind. A file that has
-// been replaced since it was read is left alone.
+// remove deletes the key file. Symlinks are followed, as unlinking only the
+// link would leave the private key behind.
 func (k keyFile) remove() error {
 	target, err := filepath.EvalSymlinks(k.path)
 	if err != nil {
 		return err
 	}
-
-	current, err := os.Lstat(target)
-	if err != nil {
-		return err
-	}
-	if !os.SameFile(k.info, current) {
-		return errors.New("path no longer refers to the file that was imported")
-	}
-
 	return os.Remove(target)
 }

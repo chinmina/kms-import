@@ -55,17 +55,25 @@ func runImport(ctx context.Context, out io.Writer, client kmsimport.KMSClient, r
 			keyFileStatus = "retained " + req.key.path
 		} else {
 			if err := req.key.remove(); err != nil {
-				return clipkg.Exit(fmt.Errorf("key material was imported into %s, but the key file %s was not deleted and must be removed manually: %w", res.KeyID, req.key.path, err), ExitCodeKeyFileNotDeleted)
+				return clipkg.Exit(fmt.Errorf("key material was imported into %s, but deleting the key file %s failed, delete it manually: %w", res.KeyID, req.key.path, err), ExitCodeKeyFileNotDeleted)
 			}
 			keyFileStatus = "deleted " + req.key.path
 		}
 	}
 
 	if req.jsonOut {
-		return writeJSON(out, res.KeyID, res.KeyState)
+		err = writeJSON(out, res.KeyID, res.KeyState)
+	} else {
+		err = writeConfirmation(out, res.KeyID, res.KeyState, keyFileStatus)
 	}
-
-	return writeConfirmation(out, res.KeyID, res.KeyState, keyFileStatus)
+	if err != nil {
+		done := "key material was imported into " + res.KeyID
+		if keyFileStatus != "" {
+			done += " (key file: " + keyFileStatus + ")"
+		}
+		return fmt.Errorf("%s, but reporting the result failed: %w", done, err)
+	}
+	return nil
 }
 
 // writeConfirmation renders the human-readable success summary. When the key

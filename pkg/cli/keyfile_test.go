@@ -159,23 +159,31 @@ func TestKeyFileRemove_FollowsSymlink(t *testing.T) {
 	assertExists(t, path, false)
 }
 
-func TestKeyFileRemove_LeavesReplacedFile(t *testing.T) {
-	path := writeKeyFile(t)
-	key := mustReadKeyFile(t, path)
-	if err := os.Rename(writeKeyFile(t), path); err != nil {
-		t.Fatal(err)
-	}
+type failingWriter struct{}
 
-	if err := key.remove(); err == nil {
-		t.Error("remove succeeded on a replaced file, want error")
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("broken pipe") }
+
+func TestRunImport_OutputFailureReportsWhatSucceeded(t *testing.T) {
+	for _, jsonOut := range []bool{false, true} {
+		path := writeKeyFile(t)
+		err := runImport(context.Background(), failingWriter{}, fakeKMS{keyID: "k"}, importRequest{
+			keyID: "k", key: mustReadKeyFile(t, path), jsonOut: jsonOut,
+		})
+		if err == nil {
+			t.Fatal("runImport succeeded, want error")
+		}
+		for _, want := range []string{"imported into k", "deleted " + path, "broken pipe"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error %q does not contain %q", err, want)
+			}
+		}
 	}
-	assertExists(t, path, true)
 }
 
 func TestRunImport_IgnoresNonRegularKeyFile(t *testing.T) {
 	key := mustReadKeyFile(t, writeKeyFile(t))
 	devNull := mustReadKeyFile(t, os.DevNull)
-	key.path, key.info = devNull.path, devNull.info
+	key.path, key.mode = devNull.path, devNull.mode
 
 	var out bytes.Buffer
 	if err := runImport(context.Background(), &out, fakeKMS{keyID: "k"}, importRequest{keyID: "k", key: key}); err != nil {

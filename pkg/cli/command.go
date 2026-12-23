@@ -36,13 +36,11 @@ fetches wrapping parameters from KMS, encrypts the material under the returned
 wrapping key, and calls ImportKeyMaterial. The wrapping algorithm is fixed at
 RSA_AES_KEY_WRAP_SHA_256 with an RSA_4096 wrapping key and is not configurable.
 
-THE KEY FILE IS DELETED AFTER A SUCCESSFUL IMPORT. This is the default and there
-is no confirmation prompt: once KMS holds the key, the file on disk is the
-remaining way to leak it. If the import fails for any reason the file is left in
-place. Pass --no-delete-key-material to keep the file, for example when a
-separate secure-deletion process must handle it. Deletion is an ordinary
-filesystem delete, not an overwrite, and does not reach other copies such as
-backups.
+After a successful import, the file given to --key-file is deleted. There is no
+prompt, and the file is kept if the import fails. This is a normal file delete,
+not a secure erase. To keep the file, or to erase it with your own tooling, pass
+--no-delete-key-material. Leave the file unchanged until the command completes,
+generally a couple of seconds.
 
 Exit codes: 0 on success; 3 if the import succeeded but the key file could not
 be deleted, so it must be removed manually; 1 for any other error.
