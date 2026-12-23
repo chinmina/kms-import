@@ -14,6 +14,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/service/kms"
 	"github.com/chinmina/kms-import/pkg/kmsimport"
+	clipkg "github.com/urfave/cli/v3"
 )
 
 func writeKeyFile(t *testing.T) string {
@@ -112,6 +113,9 @@ func TestRunImport_RetainsKeyFileOnFailure(t *testing.T) {
 			if err == nil {
 				t.Fatal("runImport succeeded, want error")
 			}
+			if exitErr, ok := errors.AsType[clipkg.ExitCoder](err); ok {
+				t.Errorf("import failure carries exit code %d, want the default", exitErr.ExitCode())
+			}
 			assertExists(t, path, true)
 		})
 	}
@@ -128,6 +132,9 @@ func TestRunImport_DeleteFailureReportsImportSucceeded(t *testing.T) {
 	err := runImport(context.Background(), &out, fakeKMS{keyID: "k"}, importRequest{keyID: "k", key: key})
 	if err == nil {
 		t.Fatal("runImport succeeded, want error")
+	}
+	if exitErr, ok := errors.AsType[clipkg.ExitCoder](err); !ok || exitErr.ExitCode() != ExitCodeKeyFileNotDeleted {
+		t.Errorf("error %v does not carry exit code %d", err, ExitCodeKeyFileNotDeleted)
 	}
 	for _, want := range []string{"imported into k", path} {
 		if !strings.Contains(err.Error(), want) {

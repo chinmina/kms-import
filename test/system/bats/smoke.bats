@@ -125,6 +125,25 @@ create_target_key() {
   [[ -f "$TEST_KEY" ]]
 }
 
+@test "exits 3 when the import succeeds but the key file cannot be deleted" {
+  "$KMS_SUPPORT" generate-key --pkcs8 --output "$TEST_KEY"
+
+  local key_id
+  key_id=$(create_target_key)
+  [[ -n "$key_id" ]]
+
+  # An open but already unlinked file is readable and cannot be deleted, even by
+  # root, which ignores directory permissions.
+  exec 9<"$TEST_KEY"
+  rm "$TEST_KEY"
+
+  run "$KMS_IMPORT" --key-file /proc/self/fd/9 --key-id "$key_id" --json
+  exec 9<&-
+  assert_failure 3
+  assert_output --partial "key material was imported into"
+  refute_output --partial '"keyState"'
+}
+
 @test "fails when the target key does not exist" {
   "$KMS_SUPPORT" generate-key --pkcs8 --output "$TEST_KEY"
 
@@ -133,7 +152,7 @@ create_target_key() {
   local missing_key_id="00000000-0000-0000-0000-000000000000"
 
   run "$KMS_IMPORT" --key-file "$TEST_KEY" --key-id "$missing_key_id" --json
-  assert_failure
+  assert_failure 1
   assert_output --partial 'NotFoundException'
   [[ -f "$TEST_KEY" ]]
 }

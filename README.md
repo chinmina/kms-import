@@ -298,7 +298,7 @@ deletes it by default. It never prompts.
 - **Only on success.** The file is deleted after KMS accepts the key material.
   Any earlier failure leaves it untouched.
 - **Failure to delete is an error.** If the import succeeds but the file cannot
-  be deleted, `kms-import` exits non-zero and the error says that the key was
+  be deleted, `kms-import` exits with code 3 and the error says that the key was
   imported and the file remains. Remove the file manually.
 - **Symlinks are followed.** The file holding the key is deleted, and the link
   is left dangling.
@@ -342,10 +342,15 @@ The reported `Enabled` state follows from a successful import. `kms-import`
 does not read it back from KMS; use `aws kms describe-key` to confirm it.
 
 **Errors.** Any failure exits non-zero with the error on stderr and nothing on
-stdout, including in `--json` mode. This includes a failure to delete the key
-file after a successful import. Input errors (an unreadable key file, an
+stdout, including in `--json` mode. Input errors (an unreadable key file, an
 undecodable PEM, an unsupported PEM header, or an invalid `--expires`) are
 reported before any AWS call.
+
+| Exit code | Meaning |
+|-----------|---------|
+| `0` | The key was imported, and the key file was deleted unless `--no-delete-key-material` was set. |
+| `1` | Any other error, including invalid input and a failed import. The key file is not deleted if the import fails. |
+| `3` | The key was imported, but the key file could not be deleted. Remove it manually; there is no need to import again. |
 
 ## IAM permissions
 

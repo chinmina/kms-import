@@ -10,7 +10,12 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/service/kms/types"
 	"github.com/chinmina/kms-import/pkg/kmsimport"
+	clipkg "github.com/urfave/cli/v3"
 )
+
+// ExitCodeKeyFileNotDeleted is the exit code when the import succeeded but the
+// key file could not be deleted. It avoids 2, conventionally a usage error.
+const ExitCodeKeyFileNotDeleted = 3
 
 type importRequest struct {
 	keyID         string
@@ -50,7 +55,7 @@ func runImport(ctx context.Context, out io.Writer, client kmsimport.KMSClient, r
 			keyFileStatus = "retained " + req.key.path
 		} else {
 			if err := req.key.remove(); err != nil {
-				return fmt.Errorf("key material was imported into %s, but the key file %s was not deleted and must be removed manually: %w", res.KeyID, req.key.path, err)
+				return clipkg.Exit(fmt.Errorf("key material was imported into %s, but the key file %s was not deleted and must be removed manually: %w", res.KeyID, req.key.path, err), ExitCodeKeyFileNotDeleted)
 			}
 			keyFileStatus = "deleted " + req.key.path
 		}

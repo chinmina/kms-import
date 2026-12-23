@@ -44,6 +44,9 @@ separate secure-deletion process must handle it. Deletion is an ordinary
 filesystem delete, not an overwrite, and does not reach other copies such as
 backups.
 
+Exit codes: 0 on success; 3 if the import succeeded but the key file could not
+be deleted, so it must be removed manually; 1 for any other error.
+
 Target the key with exactly one of --key-id or --key-arn (mutually exclusive,
 one required). The KMS import API does not accept aliases, so there is no
 --alias flag; for alias-based rotation, import into the new key by ID/ARN, then
