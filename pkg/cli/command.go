@@ -10,7 +10,6 @@ package cli
 import (
 	"context"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/config"
@@ -25,7 +24,7 @@ func Command() *clipkg.Command {
 	return &clipkg.Command{
 		Name:      "kms-import",
 		Usage:     "import a GitHub App private key into AWS KMS",
-		UsageText: "kms-import --key-file <pem> (--key-id <id> | --key-arn <arn>) [--expires <rfc3339>] [--profile <name>] [--region <name>] [--json]",
+		UsageText: "kms-import --key-file <pem> (--key-id <id> | --key-arn <arn>) [--expires <rfc3339>] [--profile <name>] [--region <name>] [--no-delete-key-material] [--json]",
 		Description: `kms-import pushes a GitHub App RSA private key into an existing AWS KMS key as
 non-extractable key material, so the application can sign GitHub App JWTs with
 the KMS Sign API and the private key never leaves the KMS HSM boundary.
@@ -36,6 +35,14 @@ creates, deletes, or rotates keys. It reads the PEM, converts it to PKCS#8 DER,
 fetches wrapping parameters from KMS, encrypts the material under the returned
 wrapping key, and calls ImportKeyMaterial. The wrapping algorithm is fixed at
 RSA_AES_KEY_WRAP_SHA_256 with an RSA_4096 wrapping key and is not configurable.
+
+THE KEY FILE IS DELETED AFTER A SUCCESSFUL IMPORT. This is the default and there
+is no confirmation prompt: once KMS holds the key, the file on disk is the
+remaining way to leak it. If the import fails for any reason the file is left in
+place. Pass --no-delete-key-material to keep the file, for example when a
+separate secure-deletion process must handle it. Deletion is an ordinary
+filesystem delete, not an overwrite, and does not reach other copies such as
+backups.
 
 Target the key with exactly one of --key-id or --key-arn (mutually exclusive,
 one required). The KMS import API does not accept aliases, so there is no
@@ -59,15 +66,18 @@ IAM (a non-default key policy), the key policy must grant them too. See the
 README for ready-to-use IAM and key-policy fragments.
 
 EXAMPLES:
-   Import a key, targeting it by ARN:
+   Import a key, targeting it by ARN, then delete app.pem:
      kms-import --key-file app.pem --key-arn arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab
+
+   Import a key and keep app.pem for a separate secure-deletion process:
+     kms-import --key-file app.pem --key-id 1234abcd-12ab-34cd-56ef-1234567890ab --no-delete-key-material
 
    Import with an expiry and a named profile, machine-readable output:
      kms-import --key-file app.pem --key-id 1234abcd-12ab-34cd-56ef-1234567890ab --expires 2027-01-01T00:00:00Z --profile ops --json`,
 		Flags: []clipkg.Flag{
 			&clipkg.StringFlag{
 				Name:     "key-file",
-				Usage:    "path to the PEM-encoded RSA private key (in PKCS#1 or PKCS#8 format",
+				Usage:    "path to the PEM-encoded RSA private key (PKCS#1 or PKCS#8); deleted after a successful import unless --no-delete-key-material is set",
 				Required: true,
 			},
 			&clipkg.StringFlag{
@@ -81,6 +91,10 @@ EXAMPLES:
 			&clipkg.StringFlag{
 				Name:  "expires",
 				Usage: "expiry for the imported key material as an RFC 3339 timestamp (e.g. 2027-01-01T00:00:00Z); omit for non-expiring material",
+			},
+			&clipkg.BoolFlag{
+				Name:  "no-delete-key-material",
+				Usage: "keep the key file after a successful import; by default it is deleted without prompting",
 			},
 			&clipkg.BoolFlag{
 				Name:  "json",
@@ -109,9 +123,9 @@ EXAMPLES:
 				}
 			}
 
-			pemBytes, err := os.ReadFile(cmd.String("key-file"))
+			key, err := readKeyFile(cmd.String("key-file"))
 			if err != nil {
-				return fmt.Errorf("read key file: %w", err)
+				return err
 			}
 
 			var cfgOpts []func(*config.LoadOptions) error
@@ -127,7 +141,13 @@ EXAMPLES:
 				return fmt.Errorf("load AWS config: %w", err)
 			}
 
-			return runImport(ctx, cmd.Writer, kms.NewFromConfig(cfg), keyID, pemBytes, expiry, cmd.Bool("json"))
+			return runImport(ctx, cmd.Writer, kms.NewFromConfig(cfg), importRequest{
+				keyID:         keyID,
+				key:           key,
+				expiry:        expiry,
+				retainKeyFile: cmd.Bool("no-delete-key-material"),
+				jsonOut:       cmd.Bool("json"),
+			})
 		},
 	}
 }

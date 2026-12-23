@@ -12,23 +12,31 @@ import (
 	"github.com/chinmina/kms-import/pkg/kmsimport"
 )
 
-// runImport decodes the PEM key material via the library, imports it into the
-// target KMS key through the injected client, and writes a human-readable
-// confirmation to out. A non-zero expiry sets the imported material to expire at
-// that time; the zero value leaves it non-expiring.
-func runImport(ctx context.Context, out io.Writer, client kmsimport.KMSClient, keyID string, pemBytes []byte, expiry time.Time, jsonOut bool) error {
-	der, err := kmsimport.KeyMaterialFromPEM(pemBytes)
+type importRequest struct {
+	keyID         string
+	key           keyFile
+	expiry        time.Time // zero means the material does not expire
+	retainKeyFile bool
+	jsonOut       bool
+}
+
+// runImport imports the PEM key material into the target KMS key through the
+// injected client, deletes the source key file unless told to retain it, and
+// writes the result to out. The key file is only deleted once KMS has accepted
+// the material.
+func runImport(ctx context.Context, out io.Writer, client kmsimport.KMSClient, req importRequest) error {
+	der, err := kmsimport.KeyMaterialFromPEM(req.key.pem)
 	if err != nil {
 		return err
 	}
 
 	importOpts := []kmsimport.Option{
 		kmsimport.WithClient(client),
-		kmsimport.WithKeyID(keyID),
+		kmsimport.WithKeyID(req.keyID),
 		kmsimport.WithKeyMaterial(der),
 	}
-	if !expiry.IsZero() {
-		importOpts = append(importOpts, kmsimport.WithExpiry(expiry))
+	if !req.expiry.IsZero() {
+		importOpts = append(importOpts, kmsimport.WithExpiry(req.expiry))
 	}
 
 	res, err := kmsimport.Import(ctx, importOpts...)
@@ -36,22 +44,38 @@ func runImport(ctx context.Context, out io.Writer, client kmsimport.KMSClient, k
 		return err
 	}
 
-	if jsonOut {
+	var keyFileStatus string
+	if req.key.onDisk() {
+		if req.retainKeyFile {
+			keyFileStatus = "retained " + req.key.path
+		} else {
+			if err := req.key.remove(); err != nil {
+				return fmt.Errorf("key material was imported into %s, but the key file %s was not deleted and must be removed manually: %w", res.KeyID, req.key.path, err)
+			}
+			keyFileStatus = "deleted " + req.key.path
+		}
+	}
+
+	if req.jsonOut {
 		return writeJSON(out, res.KeyID, res.KeyState)
 	}
 
-	return writeConfirmation(out, res.KeyID, res.KeyState)
+	return writeConfirmation(out, res.KeyID, res.KeyState, keyFileStatus)
 }
 
 // writeConfirmation renders the human-readable success summary. When the key
 // ends up Enabled the material is usable immediately, so say so explicitly;
-// any other state means the key still needs attention before it can sign.
-func writeConfirmation(out io.Writer, keyID, keyState string) error {
+// any other state means the key still needs attention before it can sign. An empty
+// keyFileStatus omits the key file line.
+func writeConfirmation(out io.Writer, keyID, keyState, keyFileStatus string) error {
 	var b strings.Builder
 
 	b.WriteString("✅ Key material imported successfully\n")
 	fmt.Fprintf(&b, " - Key ID: %s\n", keyID)
 	fmt.Fprintf(&b, " - State:  %s\n", keyState)
+	if keyFileStatus != "" {
+		fmt.Fprintf(&b, " - Key file: %s\n", keyFileStatus)
+	}
 
 	if strings.EqualFold(keyState, string(types.KeyStateEnabled)) {
 		b.WriteString("\nThe key is ready to use for signing.\n")
