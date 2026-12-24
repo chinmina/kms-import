@@ -1,5 +1,33 @@
 # Changelog
 
+## [2.0.0](https://github.com/chinmina/kms-import/compare/v1.2.4...v2.0.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* The CLI now deletes the `--key-file` file after a successful import. Pass `--no-delete-key-material` to keep it. If the file cannot be deleted, the command exits with code 3 even though the import succeeded.
+
+### Features
+
+* delete the private key file after a successful import ([#92](https://github.com/chinmina/kms-import/issues/92)) ([c69b560](https://github.com/chinmina/kms-import/commit/c69b5609f0203bbf17b88939758ae736fa01ba17))
+
+  The downloaded key still grants every permission of the app after it has been
+  imported, and removing it was an easily forgotten manual step.
+
+  - The file is kept if the import fails.
+  - This is an ordinary delete, not a secure erase. `--no-delete-key-material` is there as an escape hatch if you need something different.
+  - Applications that mount `cli.Command()` get the new default too.
+  - Use the escape hatch if you use `--expires` and will need to reimport the same key.
+
+
+### Bug Fixes
+
+* **deps:** update go dependencies ([#90](https://github.com/chinmina/kms-import/issues/90)) ([e1461b5](https://github.com/chinmina/kms-import/commit/e1461b57f7a8f9020fb9cbe023d070f71c193af0))
+* **deps:** update golangci/golangci-lint-action action to v10 ([#96](https://github.com/chinmina/kms-import/issues/96)) ([6e0501c](https://github.com/chinmina/kms-import/commit/6e0501c5572ed3919b2178a72f6e07dcd9bcfc1d))
+* **deps:** update jdx/mise-action action to v5.6.2 ([#91](https://github.com/chinmina/kms-import/issues/91)) ([7da6cbe](https://github.com/chinmina/kms-import/commit/7da6cbe0f3ed9ca15ceb4b0348c498236ebed7f8))
+* **deps:** update jdx/mise-action action to v5.7.0 ([#95](https://github.com/chinmina/kms-import/issues/95)) ([f05e527](https://github.com/chinmina/kms-import/commit/f05e527681de19e89d953556af8c16ce659b6e1f))
+* **deps:** update mise packages ([#94](https://github.com/chinmina/kms-import/issues/94)) ([8c440ae](https://github.com/chinmina/kms-import/commit/8c440aeb63cdf6f36c74e1e24719331458e6c1cf))
+
 ## [1.2.4](https://github.com/chinmina/kms-import/compare/v1.2.3...v1.2.4) (2026-12-16)
 
 
