@@ -54,6 +54,7 @@ create_target_key() {
   run "$KMS_IMPORT" --key-file "$TEST_KEY" --key-id "$key_id" --json
   assert_success
   assert_output --partial '"keyState":"Enabled"'
+  [[ ! -e "$TEST_KEY" ]]
 }
 
 @test "imports a freshly generated PKCS#1 key" {
@@ -66,6 +67,7 @@ create_target_key() {
   run "$KMS_IMPORT" --key-file "$TEST_KEY" --key-id "$key_id" --json
   assert_success
   assert_output --partial '"keyState":"Enabled"'
+  [[ ! -e "$TEST_KEY" ]]
 }
 
 @test "imports a key using its ARN" {
@@ -78,6 +80,7 @@ create_target_key() {
   run "$KMS_IMPORT" --key-file "$TEST_KEY" --key-arn "$key_arn" --json
   assert_success
   assert_output --partial '"keyState":"Enabled"'
+  [[ ! -e "$TEST_KEY" ]]
 }
 
 @test "imports key material that expires" {
@@ -93,6 +96,52 @@ create_target_key() {
   run "$KMS_IMPORT" --key-file "$TEST_KEY" --key-id "$key_id" --expires "$expires" --json
   assert_success
   assert_output --partial '"keyState":"Enabled"'
+  [[ ! -e "$TEST_KEY" ]]
+}
+
+@test "retains the key file with --no-delete-key-material" {
+  "$KMS_SUPPORT" generate-key --pkcs8 --output "$TEST_KEY"
+
+  local key_id
+  key_id=$(create_target_key)
+  [[ -n "$key_id" ]]
+
+  run "$KMS_IMPORT" --key-file "$TEST_KEY" --key-id "$key_id" --no-delete-key-material --json
+  assert_success
+  assert_output --partial '"keyState":"Enabled"'
+  [[ -f "$TEST_KEY" ]]
+}
+
+@test "imports from a pipe, leaving nothing to delete" {
+  "$KMS_SUPPORT" generate-key --pkcs8 --output "$TEST_KEY"
+
+  local key_id
+  key_id=$(create_target_key)
+  [[ -n "$key_id" ]]
+
+  run "$KMS_IMPORT" --key-file <(cat "$TEST_KEY") --key-id "$key_id" --json
+  assert_success
+  assert_output --partial '"keyState":"Enabled"'
+  [[ -f "$TEST_KEY" ]]
+}
+
+@test "exits 3 when the import succeeds but the key file cannot be deleted" {
+  "$KMS_SUPPORT" generate-key --pkcs8 --output "$TEST_KEY"
+
+  local key_id
+  key_id=$(create_target_key)
+  [[ -n "$key_id" ]]
+
+  # An open but already unlinked file is readable and cannot be deleted, even by
+  # root, which ignores directory permissions.
+  exec 9<"$TEST_KEY"
+  rm "$TEST_KEY"
+
+  run "$KMS_IMPORT" --key-file /proc/self/fd/9 --key-id "$key_id" --json
+  exec 9<&-
+  assert_failure 3
+  assert_output --partial "key material was imported into"
+  refute_output --partial '"keyState"'
 }
 
 @test "fails when the target key does not exist" {
@@ -103,6 +152,7 @@ create_target_key() {
   local missing_key_id="00000000-0000-0000-0000-000000000000"
 
   run "$KMS_IMPORT" --key-file "$TEST_KEY" --key-id "$missing_key_id" --json
-  assert_failure
+  assert_failure 1
   assert_output --partial 'NotFoundException'
+  [[ -f "$TEST_KEY" ]]
 }

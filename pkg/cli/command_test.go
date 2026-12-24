@@ -147,7 +147,7 @@ func TestCommand_HelpListsFlags(t *testing.T) {
 	}
 
 	help := out.String()
-	for _, want := range []string{"--key-file", "--key-id", "--key-arn", "--profile", "--region", "--expires", "--json"} {
+	for _, want := range []string{"--key-file", "--key-id", "--key-arn", "--profile", "--region", "--expires", "--no-delete-key-material", "--json"} {
 		if !strings.Contains(help, want) {
 			t.Errorf("help output does not mention %q\n%s", want, help)
 		}

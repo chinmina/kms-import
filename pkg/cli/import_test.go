@@ -79,16 +79,12 @@ func (r *recordingKMS) ImportKeyMaterial(ctx context.Context, in *kms.ImportKeyM
 // TestRunImport_SetsExpiry checks that a non-zero expiry passed to runImport
 // reaches the import as KEY_MATERIAL_EXPIRES with ValidTo set.
 func TestRunImport_SetsExpiry(t *testing.T) {
-	priv, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatalf("generate key: %v", err)
-	}
 	keyID := "arn:aws:kms:us-east-1:111122223333:key/abcd-1234"
 	expiry := time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
 
 	rec := &recordingKMS{keyID: keyID}
 	var out bytes.Buffer
-	if err := runImport(context.Background(), &out, rec, keyID, pkcs1PEM(t, priv), expiry, false); err != nil {
+	if err := runImport(context.Background(), &out, rec, importRequest{keyID: keyID, key: mustReadKeyFile(t, writeKeyFile(t)), expiry: expiry}); err != nil {
 		t.Fatalf("runImport returned error: %v", err)
 	}
 
@@ -114,13 +110,9 @@ func (failingKMS) ImportKeyMaterial(context.Context, *kms.ImportKeyMaterialInput
 // TestRunImport_FailureWritesNothing checks that an AWS failure surfaces as an
 // error and leaves stdout empty, so quiet/JSON mode never emits partial output.
 func TestRunImport_FailureWritesNothing(t *testing.T) {
-	priv, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatalf("generate key: %v", err)
-	}
 
 	var out bytes.Buffer
-	err = runImport(context.Background(), &out, failingKMS{}, "key-id", pkcs1PEM(t, priv), time.Time{}, true)
+	err := runImport(context.Background(), &out, failingKMS{}, importRequest{keyID: "key-id", key: mustReadKeyFile(t, writeKeyFile(t)), jsonOut: true})
 	if err == nil {
 		t.Fatal("runImport with a failing client succeeded, want error")
 	}
@@ -133,14 +125,10 @@ func TestRunImport_FailureWritesNothing(t *testing.T) {
 // single valid JSON object carrying the key ID and state, and suppresses the
 // human-readable confirmation line.
 func TestRunImport_JSONOutput(t *testing.T) {
-	priv, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatalf("generate key: %v", err)
-	}
 	keyID := "arn:aws:kms:us-east-1:111122223333:key/abcd-1234"
 
 	var out bytes.Buffer
-	if err := runImport(context.Background(), &out, fakeKMS{keyID: keyID}, keyID, pkcs1PEM(t, priv), time.Time{}, true); err != nil {
+	if err := runImport(context.Background(), &out, fakeKMS{keyID: keyID}, importRequest{keyID: keyID, key: mustReadKeyFile(t, writeKeyFile(t)), jsonOut: true}); err != nil {
 		t.Fatalf("runImport returned error: %v", err)
 	}
 
@@ -163,14 +151,10 @@ func TestRunImport_JSONOutput(t *testing.T) {
 }
 
 func TestRunImport_PrintsConfirmation(t *testing.T) {
-	priv, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatalf("generate key: %v", err)
-	}
 	keyID := "arn:aws:kms:us-east-1:111122223333:key/abcd-1234"
 
 	var out bytes.Buffer
-	err = runImport(context.Background(), &out, fakeKMS{keyID: keyID}, keyID, pkcs1PEM(t, priv), time.Time{}, false)
+	err := runImport(context.Background(), &out, fakeKMS{keyID: keyID}, importRequest{keyID: keyID, key: mustReadKeyFile(t, writeKeyFile(t))})
 	if err != nil {
 		t.Fatalf("runImport returned error: %v", err)
 	}
@@ -192,7 +176,7 @@ func TestRunImport_PrintsConfirmation(t *testing.T) {
 
 func TestWriteConfirmation_NotEnabled(t *testing.T) {
 	var out bytes.Buffer
-	if err := writeConfirmation(&out, "key-1", "PendingImport"); err != nil {
+	if err := writeConfirmation(&out, "key-1", "PendingImport", ""); err != nil {
 		t.Fatalf("writeConfirmation returned error: %v", err)
 	}
 	got := out.String()

@@ -7,6 +7,11 @@ private key exists nowhere outside KMS.
 It ships as a CLI and a Go library. It imports into an existing KMS key and
 does not create keys.
 
+> [!NOTE]
+> After a successful import, the CLI deletes the private key file it was given.
+> Pass `--no-delete-key-material` to keep it. See [Key file
+> deletion](#key-file-deletion).
+
 ## Security rationale
 
 A GitHub App private key grants every permission of the app to anyone who holds
@@ -36,8 +41,8 @@ public key issued for the target key. The ciphertext must match the wrapping
 algorithm's byte format exactly, and KMS rejects any mistake with a generic
 error.
 
-The diagram shows each step of one import. Everything on the local side happens
-in memory.
+The diagram shows each step of one import. No key material is written to disk,
+and the source PEM file is deleted at the end.
 
 ```mermaid
 sequenceDiagram
@@ -62,6 +67,7 @@ sequenceDiagram
     Tool->>KMS: ImportKeyMaterial(key, import token, ciphertext, expiry model)
     KMS->>KMS: Unwrap inside the HSM, bind material to key
     KMS-->>Tool: Success
+    Tool->>PEM: Delete file (unless --no-delete-key-material)
 ```
 
 The wrapping algorithm is fixed at `RSA_AES_KEY_WRAP_SHA_256` with an `RSA_4096`
@@ -110,7 +116,8 @@ Before you start, you need:
    `SIGN_VERIFY` lets the key sign JWTs. The key starts in the `PendingImport`
    state.
 
-3. Import the private key.
+3. Import the private key. This deletes `<PEM_FILE>` once the import succeeds;
+   add `--no-delete-key-material` to keep it.
 
    ```sh
    kms-import --key-file <PEM_FILE> --key-arn <KEY_ARN>
@@ -122,6 +129,7 @@ Before you start, you need:
    ✅ Key material imported successfully
     - Key ID: 1234abcd-12ab-34cd-56ef-1234567890ab
     - State:  Enabled
+    - Key file: deleted <PEM_FILE>
 
    The key is ready to use for signing.
    ```
@@ -134,8 +142,9 @@ Before you start, you need:
 
    The output is `Enabled`.
 
-5. Destroy every local copy of the PEM file. KMS cannot export the material, so
-   a local copy is the only remaining way to leak the key.
+5. Destroy any other copies of the PEM file, such as backups or synced folders.
+   `kms-import` deletes only the file it was given. KMS cannot export the
+   material, so a leftover copy is the only remaining way to leak the key.
 
 > [!CAUTION]
 > Do not import key material with infrastructure-as-code tooling. Terraform's
@@ -267,15 +276,35 @@ other flags are optional.
 
 | Flag         | Type   | Default | Description |
 |--------------|--------|---------|-------------|
-| `--key-file` | string | —       | **Required.** Path to the PEM-encoded private key file. Accepts `BEGIN RSA PRIVATE KEY` (PKCS#1) and `BEGIN PRIVATE KEY` (PKCS#8); any other header is an error. |
+| `--key-file` | string | —       | **Required.** Path to the PEM-encoded private key file. Accepts `BEGIN RSA PRIVATE KEY` (PKCS#1) and `BEGIN PRIVATE KEY` (PKCS#8); any other header is an error. Deleted after a successful import unless `--no-delete-key-material` is set. |
 | `--key-id`   | string | —       | Target KMS key ID. Mutually exclusive with `--key-arn`. |
 | `--key-arn`  | string | —       | Target KMS key ARN. Mutually exclusive with `--key-id`. |
 | `--expires`  | string | none (key material does not expire) | Expiry for the imported key material as an RFC 3339 timestamp (e.g. `2027-01-01T00:00:00Z`). A malformed or already-passed value is rejected before any AWS call is made. |
 | `--profile`  | string | SDK default | AWS named profile to use. |
 | `--region`   | string | SDK default | AWS region to use. |
+| `--no-delete-key-material` | bool | `false` (the key file is deleted) | Keep the key file after a successful import. |
 | `--json`     | bool   | `false` | Emit the result as a single JSON object on stdout and suppress all other output. |
 | `--help`, `-h`    | bool | `false` | Show help. |
 | `--version`, `-v` | bool | `false` | Print the version. |
+
+### Key file deletion
+
+After a successful import, `kms-import` deletes the file at the `--key-file`
+path. There is no prompt. If the import fails, the file is kept.
+
+GitHub App private keys can only be downloaded as a file, so this cleans up a
+copy that is no longer needed.
+
+- It is a normal file delete, not a secure erase. If you need one, pass
+  `--no-delete-key-material` and erase the file with your own tooling.
+- If the path is a symlink, the file it points to is deleted.
+- Piped input has no file to delete.
+- The file deleted is expected to be the one imported, so leave it unchanged
+  until the command completes, generally a couple of seconds.
+- To reimport after `--expires`, you need the same key material, so keep a copy
+  in secure storage.
+
+### Behaviour
 
 **Target selection.** The KMS import APIs accept a key ID or key ARN only, so
 there is no `--alias` flag.
@@ -305,6 +334,12 @@ does not read it back from KMS; use `aws kms describe-key` to confirm it.
 stdout, including in `--json` mode. Input errors (an unreadable key file, an
 undecodable PEM, an unsupported PEM header, or an invalid `--expires`) are
 reported before any AWS call.
+
+| Exit code | Meaning |
+|-----------|---------|
+| `0` | The key was imported, and the key file was deleted unless `--no-delete-key-material` was set. |
+| `1` | Any other error, including invalid input and a failed import. The key file is not deleted if the import fails. |
+| `3` | The key was imported, but the key file could not be deleted. Remove it manually; there is no need to import again. |
 
 ## IAM permissions
 
@@ -408,8 +443,10 @@ that revokes it.
 
 The import logic is a Go library that builds no SDK client and never calls
 `os.Exit`. The caller injects a `KMSClient`, which the AWS SDK `*kms.Client`
-satisfies. `cli.Command()` mounts the CLI as a subcommand of another urfave/cli
-v3 application.
+satisfies. The library works on key material in memory and never deletes files.
+
+`cli.Command()` mounts the CLI as a subcommand of another urfave/cli v3
+application, including the default [key file deletion](#key-file-deletion).
 
 ```go
 import (
