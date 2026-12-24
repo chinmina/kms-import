@@ -1,8 +1,8 @@
 [tools]
 go            = "1.27.5"
 golangci-lint = "2.16.0"
-goreleaser    = "2.20.6"
-just          = "1.59.0"
+goreleaser    = "2.20.7"
+just          = "1.60.0"
 
 # binstaller has no mise registry short name; alias the github backend so the
 # tool surfaces as `binstaller` (what the shared setup-release-toolchain action
